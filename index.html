@@ -6,51 +6,219 @@
 <meta name="color-scheme" content="light dark">
 <title>Ma Garde-Robe</title>
 <style>
-  body{font:17px/1.45 -apple-system,system-ui,sans-serif;max-width:560px;margin:0 auto;padding:24px 18px}
-  h1{font-size:24px;margin:0 0 4px}
-  .num{color:GrayText;font-variant-numeric:tabular-nums;margin:0 0 18px}
-  .carte{border:1px solid #8885;border-radius:14px;padding:14px 16px;margin:12px 0}
-  .carte b{display:block;font-size:13px;font-weight:500;color:GrayText;margin-bottom:3px}
-  .attention{border-color:#d9822b}
-  ul{padding-left:20px}
-  a.bouton{display:block;text-align:center;padding:13px;border:1px solid #8885;border-radius:12px;margin-top:20px;color:inherit;text-decoration:none}
-  small{color:GrayText}
+:root{color-scheme:light dark;font-family:-apple-system,system-ui,sans-serif}
+body{max-width:640px;margin:0 auto;padding:18px 16px 90px;font-size:17px;line-height:1.4}
+h1{font-size:24px;margin:14px 0 2px}h2{font-size:18px;margin-top:24px}
+.num,small{color:GrayText}small{display:block;font-size:13px}
+button,select,input,textarea{font:inherit;color:inherit;box-sizing:border-box}
+input,select,textarea{width:100%;padding:11px;border:1px solid #8886;border-radius:9px;background:Canvas}
+textarea{min-height:80px}
+button{padding:10px 14px;border:1px solid #8886;border-radius:10px;background:transparent;margin:6px 6px 0 0}
+button.p{background:#0a74da;border-color:#0a74da;color:#fff;font-weight:600;width:100%;margin-top:16px}
+button.d{color:#d33}
+.bar{display:flex;flex-wrap:wrap}.bar input{flex:1;margin-top:6px}
+.carte{border:1px solid #8885;border-radius:14px;padding:6px 14px 14px;margin:14px 0}
+label{display:block;font-size:13px;color:GrayText;margin:12px 0 4px}
+.row{display:flex;gap:10px;align-items:center;padding:11px 0;border-bottom:1px solid #8883}
+.row a{flex:1;color:inherit;text-decoration:none}.row input{width:auto}
+.chip.on{background:#8883}
+.barre{position:fixed;left:0;right:0;bottom:0;background:Canvas;border-top:1px solid #8886;padding:8px 12px;text-align:center}
+#impression{display:none;color:#000;background:#fff}
+.e{display:inline-block;width:3.2cm;margin:6px;text-align:center;font-size:10px;break-inside:avoid}.e svg{width:2.6cm;height:auto}
+table{width:100%;border-collapse:collapse}td,th{border:1px solid #000;padding:6px;font-size:13px}
+@media print{#app{display:none}#impression{display:block}body{padding:0}}
 </style>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
 </head>
 <body>
-<div id="contenu"></div>
+<div id="app">Chargement…</div>
+<div id="impression"></div>
 <script>
-(function () {
-  var racine = document.getElementById('contenu');
-  function texte(v) { var n = document.createElement('span'); n.textContent = v; return n.innerHTML; }
-  function lire() {
-    var h = location.hash.slice(1);
-    if (!h) return null;
-    h = h.replace(/-/g, '+').replace(/_/g, '/');
-    while (h.length % 4) h += '=';
-    try {
-      var octets = Uint8Array.from(atob(h), function (c) { return c.charCodeAt(0); });
-      return JSON.parse(new TextDecoder().decode(octets));
-    } catch (e) { return null; }
-  }
-  var o = lire();
-  if (!o) { racine.innerHTML = '<h1>Ma Garde-Robe</h1><p>Scanne l’étiquette d’un vêtement ou un bon de pressing.</p>'; return; }
-  var html = '';
-  if (o.b) {
-    html += '<h1>' + texte(o.p || 'Pressing') + '</h1><p class="num">À rendre pour le ' + texte(o.r || '') + '</p>';
-    html += '<div class="carte"><b>Pièces</b><ul>' + (o.l || []).map(function (x) { return '<li>' + texte(x) + '</li>'; }).join('') + '</ul></div>';
-  } else {
-    html += '<h1>' + texte(o.d || '') + '</h1><p class="num">' + texte(o.n || '') + '</p>';
-    if (o.z) html += '<div class="carte"><b>Taille</b>' + texte(o.z) + '</div>';
-    if (o.t) html += '<div class="carte"><b>Lavage</b>' + texte(String(o.t)) + ' °C maximum</div>';
-    if (o.a) html += '<div class="carte attention"><b>Attention</b>' + texte(o.a) + '</div>';
-  }
-  if (o.h) {
-    var lien = 'http://' + o.h + '/' + (o.b ? 'bon/' + encodeURIComponent(o.b) : encodeURIComponent(o.n || ''));
-    html += '<a class="bouton" href="' + lien + '">Modifier ou suivre sur le Mac</a><p><small>Ce bouton ne fonctionne qu’à la maison, sur ton Wi-Fi, avec l’application ouverte sur le Mac.</small></p>';
-  }
-  racine.innerHTML = html;
-})();
+const $ = i => document.getElementById(i);
+const esc = x => String(x ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const today = () => new Date().toLocaleDateString('fr-FR');
+const SITE = location.origin + location.pathname;
+const C = { depot: localStorage.depot || '', jeton: localStorage.jeton || '' };
+let D = null, sha = null, vue = 'liste', cur = null, filtre = 'Tous', q = '';
+const sel = new Set();
+
+/* ---------- Données (fichier donnees.json du dépôt privé) ---------- */
+const api = (m, b) => fetch('https://api.github.com/repos/' + C.depot + '/contents/donnees.json', {
+  method: m, cache: 'no-store', body: b && JSON.stringify(b),
+  headers: { Authorization: 'Bearer ' + C.jeton, Accept: 'application/vnd.github+json' } });
+const dec = s => JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(s.replace(/\n/g, '')), c => c.charCodeAt(0))));
+const enc = o => { let s = ''; new TextEncoder().encode(JSON.stringify(o)).forEach(c => s += String.fromCharCode(c)); return btoa(s); };
+const vide = () => ({ marques: [], types: ['Chemise','Pantalon','Polo','Veste','Pull','T-shirt'], couleurs: ['Blanc','Noir','Bleu','Gris','Rouge','Beige'], vetements: [], bons: [], dernier: 0 });
+
+async function charger() {
+  const r = await api('GET');
+  if (r.status === 404) { D = vide(); sha = null; await sauver('Création'); return; }
+  if (!r.ok) throw new Error('Connexion impossible (erreur ' + r.status + '). Vérifie le dépôt et le jeton.');
+  const j = await r.json(); sha = j.sha; D = dec(j.content);
+}
+async function sauver(msg) {
+  const r = await api('PUT', { message: msg || 'Mise à jour', content: enc(D), ...(sha ? { sha } : {}) });
+  if (r.status === 409 || r.status === 422) { await charger(); alert('Les données ont été modifiées ailleurs. Elles ont été rechargées : refais ta modification.'); return false; }
+  if (!r.ok) throw new Error('Enregistrement impossible (erreur ' + r.status + ').');
+  sha = (await r.json()).content.sha; return true;
+}
+async function agir(fn, msg) {
+  try { fn(); await sauver(msg); } catch (e) { alert(e.message); try { await charger(); } catch (_) {} }
+  if (vue === 'fiche') cur = D.vetements.find(x => x.id === cur?.id) || null;
+  if (vue === 'bon') cur = D.bons.find(x => x.id === cur?.id) || null;
+  if (!cur && (vue === 'fiche' || vue === 'bon')) vue = 'liste';
+  render();
+}
+
+/* ---------- Outils ---------- */
+const nom = (l, n) => l[n - 1] || '?';
+const num = v => [v.marque, v.type, v.couleur].map(x => String(x).padStart(2, '0')).join('-') + '-' + String(v.id).padStart(3, '0');
+const desig = v => [nom(D.types, v.type), nom(D.marques, v.marque), nom(D.couleurs, v.couleur), v.detail || ''].filter(Boolean).join(' ');
+const hist = (v, t) => v.historique.push(today() + ' : ' + t);
+const qr = t => { const c = qrcode(0, 'M'); c.addData(t); c.make(); return c.createSvgTag({ cellSize: 4, margin: 0, scalable: true }); };
+const impr = h => { $('impression').innerHTML = h; setTimeout(() => window.print(), 150); };
+const opt = (l, s) => l.map((x, i) => `<option value="${i + 1}" ${s === i + 1 ? 'selected' : ''}>${esc(x)}</option>`).join('');
+const optT = s => '<option value="">Non précisée</option>' + [20, 30, 40, 60, 90].map(t => `<option ${s === t ? 'selected' : ''}>${t}</option>`).join('');
+const retour = () => { history.replaceState(null, '', location.pathname); vue = 'liste'; render(); };
+const aller = x => { vue = x; render(); };
+const basc = id => { sel.has(id) ? sel.delete(id) : sel.add(id); render(); };
+
+/* ---------- Vues ---------- */
+function vListe() {
+  const L = D.vetements.filter(v => (filtre === 'Tous' || v.statut === filtre) && (num(v) + ' ' + desig(v)).toLowerCase().includes(q.toLowerCase())).sort((a, b) => b.id - a.id);
+  return `<h1>Ma Garde-Robe</h1>
+  <div class="bar"><button onclick="aller('ajout')">Ajouter</button><button onclick="aller('bons')">Bons de pressing</button><button onclick="aller('reglages')">Réglages</button></div>
+  <div class="bar"><input id="rech" placeholder="Rechercher" value="${esc(q)}" oninput="q=this.value;render(true)"></div>
+  <div class="bar">${['Tous','Propre','À laver','Au pressing'].map(f => `<button class="chip ${f === filtre ? 'on' : ''}" onclick="filtre='${f}';render()">${f}</button>`).join('')}</div>
+  ${L.map(v => `<div class="row"><input type="checkbox" ${sel.has(v.id) ? 'checked' : ''} onchange="basc(${v.id})"><a href="#${num(v)}"><b>${esc(desig(v))}</b><small>${num(v)} · ${v.statut}</small></a></div>`).join('') || '<p>Aucun vêtement.</p>'}
+  ${sel.size ? `<div class="barre">${sel.size} sélectionné(s)<br><button onclick="aller('pressing')">Pressing</button><button onclick="etiq()">Étiquettes</button><button onclick="lot('À laver')">À laver</button><button onclick="lot('Propre')">Propre</button></div>` : ''}`;
+}
+function vFiche() {
+  const v = cur;
+  return `<button onclick="retour()">← Garde-robe</button><h1>${esc(desig(v))}</h1><p class="num">${num(v)} · ${v.statut}</p>
+  <div class="carte">
+  <label>Marque</label><select id="f_marque">${opt(D.marques, v.marque)}</select>
+  <label>Type</label><select id="f_type">${opt(D.types, v.type)}</select>
+  <label>Couleur</label><select id="f_couleur">${opt(D.couleurs, v.couleur)}</select>
+  <label>Détail</label><input id="f_detail" value="${esc(v.detail)}">
+  <label>Taille</label><input id="f_taille" value="${esc(v.taille)}">
+  <label>Température maximale</label><select id="f_t">${optT(v.temperatureMax)}</select>
+  <label>Consignes, précautions</label><textarea id="f_att">${esc(v.attention)}</textarea>
+  <label>Statut</label><select id="f_statut">${['Propre','À laver','Au pressing'].map(s => `<option ${s === v.statut ? 'selected' : ''}>${s}</option>`).join('')}</select>
+  <button class="p" onclick="enreg()">Enregistrer</button></div>
+  <div class="bar"><button onclick="statut('À laver')">À laver</button><button onclick="lavage()">Enregistrer un lavage</button><button onclick="statut('Propre')">Propre</button><button onclick="etiq([${v.id}])">Étiquette</button><button class="d" onclick="suppr()">Supprimer</button></div>
+  <h2>Historique</h2>${v.historique.slice().reverse().map(h => `<div class="row">${esc(h)}</div>`).join('') || '<p>Aucun historique.</p>'}`;
+}
+function vAjout() {
+  const ch = (l, k) => `<select id="a_${k}">${opt(l)}</select><div class="bar"><input id="n_${k}" placeholder="Nouveau choix"><button onclick="nouveauChoix('${k}')">+</button></div>`;
+  return `<button onclick="retour()">← Garde-robe</button><h1>Nouveau vêtement</h1><div class="carte">
+  <label>Marque</label>${ch(D.marques, 'marques')}<label>Type</label>${ch(D.types, 'types')}<label>Couleur</label>${ch(D.couleurs, 'couleurs')}
+  <label>Détail</label><input id="a_detail"><label>Taille</label><input id="a_taille">
+  <label>Température maximale</label><select id="a_t">${optT()}</select>
+  <label>Consignes, précautions</label><textarea id="a_att"></textarea>
+  <button class="p" onclick="creer()">Créer le vêtement</button></div>`;
+}
+function vPressing() {
+  const L = D.vetements.filter(v => sel.has(v.id));
+  return `<button onclick="retour()">← Garde-robe</button><h1>Demande de pressing</h1><div class="carte"><p>${L.map(v => esc(desig(v))).join('<br>')}</p>
+  <label>Nom du pressing</label><input id="p_nom" value="${esc(localStorage.pressing)}">
+  <label>À rendre pour le</label><input id="p_date" type="date" value="${new Date(Date.now() + 3 * 864e5).toISOString().slice(0, 10)}">
+  <label>Remarques</label><textarea id="p_rem"></textarea>
+  <button class="p" onclick="creerBon()">Créer et imprimer le bon</button></div>`;
+}
+const carteBon = b => `<div class="carte"><b>${esc(b.pressing)}</b><small>${b.date}, pour le ${b.retour || '-'} · ${b.suivi || 'Préparé'} · ${b.pieces.length} pièce(s)</small>
+  <button onclick="suivi('${b.id}','Déposé')">Déposé</button><button onclick="suivi('${b.id}','Récupéré')">Récupéré</button><button onclick="imprimerBon(D.bons.find(x=>x.id==='${b.id}'))">Imprimer</button></div>`;
+const vBons = () => `<button onclick="retour()">← Garde-robe</button><h1>Bons de pressing</h1>` + (D.bons.map(carteBon).join('') || '<p>Aucun bon.</p>');
+const vBon = () => `<button onclick="retour()">← Garde-robe</button><h1>${esc(cur.pressing)}</h1><p class="num">Pour le ${cur.retour} · ${cur.suivi || 'Préparé'}</p>
+  <div class="carte">${D.vetements.filter(v => cur.pieces.includes(v.id)).map(v => `<div class="row"><a href="#${num(v)}">${esc(desig(v))}<small>${esc(v.attention)}</small></a></div>`).join('')}
+  <button onclick="suivi('${cur.id}','Déposé')">Marquer déposé</button><button onclick="suivi('${cur.id}','Récupéré')">Marquer récupéré</button></div>`;
+const vReglages = () => `<h1>Réglages</h1><div class="carte"><label>Dépôt de données (compte/nom)</label><input id="r_depot" value="${esc(C.depot)}" placeholder="Arsynosis/ma-garde-robe-data">
+  <label>Jeton d’accès GitHub</label><input id="r_jeton" type="password" value="${esc(C.jeton)}"><button class="p" onclick="regler()">Enregistrer et se connecter</button></div>` + (D ? '<button onclick="retour()">Retour</button>' : '');
+
+function render(garder) {
+  const a = $('app');
+  if (!D && vue !== 'reglages') { a.innerHTML = 'Chargement…'; return; }
+  a.innerHTML = { liste: vListe, ajout: vAjout, fiche: vFiche, pressing: vPressing, bons: vBons, bon: vBon, reglages: vReglages }[vue]();
+  if (garder && $('rech')) { $('rech').focus(); $('rech').setSelectionRange(1e9, 1e9); }
+}
+function route() {
+  if (!D) return;
+  const h = decodeURIComponent(location.hash.slice(1));
+  if (h.toLowerCase().startsWith('bon-')) { cur = D.bons.find(b => b.id.toUpperCase() === h.slice(4).toUpperCase()); vue = cur ? 'bon' : 'liste'; }
+  else if (/^\d\d-\d\d-\d\d-\d{3}$/.test(h)) { cur = D.vetements.find(v => v.id === +h.slice(-3)); vue = cur ? 'fiche' : 'liste'; }
+  else if (vue === 'fiche' || vue === 'bon') vue = 'liste';
+  render();
+}
+
+/* ---------- Actions ---------- */
+function enreg() {
+  const v = cur;
+  agir(() => {
+    v.marque = +$('f_marque').value; v.type = +$('f_type').value; v.couleur = +$('f_couleur').value;
+    v.detail = $('f_detail').value.trim() || null; v.taille = $('f_taille').value.trim() || null;
+    v.temperatureMax = $('f_t').value ? +$('f_t').value : null; v.attention = $('f_att').value.trim() || null;
+    const s = $('f_statut').value; if (s !== v.statut) { v.statut = s; hist(v, s.toLowerCase()); }
+  }, 'Modification');
+}
+const statut = s => agir(() => { cur.statut = s; hist(cur, s === 'Propre' ? 'propre' : 'à laver'); }, 'Statut');
+function lavage() {
+  const v = cur, t = prompt('Température du lavage en °C', v.temperatureMax || 30); if (t === null) return;
+  const p = prompt('Programme', 'Coton') || '';
+  if (v.temperatureMax && +t > v.temperatureMax && !confirm('Attention : ' + v.temperatureMax + ' °C maximum. Continuer ?')) return;
+  agir(() => { v.statut = 'Propre'; hist(v, 'lavé à ' + t + ' °C, ' + p); }, 'Lavage');
+}
+function suppr() {
+  if (!confirm('Supprimer ce vêtement définitivement ?')) return;
+  const id = cur.id; cur = null; vue = 'liste'; history.replaceState(null, '', location.pathname);
+  agir(() => { D.vetements = D.vetements.filter(x => x.id !== id); }, 'Suppression');
+}
+const nouveauChoix = k => { const t = $('n_' + k).value.trim(); if (t && D[k].length < 99) agir(() => D[k].push(t), 'Nouveau choix'); };
+async function creer() {
+  if (!D.marques.length) { alert('Ajoute d’abord une marque avec le bouton +'); return; }
+  if (D.dernier >= 999) { alert('Limite de 999 vêtements atteinte.'); return; }
+  const id = D.dernier + 1;
+  await agir(() => {
+    D.dernier = id;
+    D.vetements.push({ id, marque: +$('a_marques').value, type: +$('a_types').value, couleur: +$('a_couleurs').value, statut: 'Propre', historique: [],
+      detail: $('a_detail').value.trim() || null, taille: $('a_taille').value.trim() || null,
+      temperatureMax: $('a_t').value ? +$('a_t').value : null, attention: $('a_att').value.trim() || null });
+  }, 'Nouveau vêtement');
+  const v = D.vetements.find(x => x.id === id); if (v) location.hash = num(v);
+}
+const lot = s => { agir(() => D.vetements.filter(v => sel.has(v.id)).forEach(v => { v.statut = s; hist(v, s === 'Propre' ? 'propre' : 'à laver'); }), 'Statut'); sel.clear(); };
+async function creerBon() {
+  const ids = [...sel], p = $('p_nom').value.trim(), d = $('p_date').value;
+  if (!ids.length || !p || !d) { alert('Indique le pressing et la date.'); return; }
+  localStorage.pressing = p;
+  const b = { id: crypto.randomUUID().toUpperCase(), date: today(), pressing: p, remarque: $('p_rem').value.trim(), pieces: ids, retour: new Date(d).toLocaleDateString('fr-FR'), suivi: 'Préparé' };
+  await agir(() => { D.bons.unshift(b); ids.forEach(id => { const v = D.vetements.find(x => x.id === id); if (v) { v.statut = 'Au pressing'; hist(v, 'pressing ' + p); } }); }, 'Bon de pressing');
+  if (D.bons.some(x => x.id === b.id)) { sel.clear(); imprimerBon(b); vue = 'bons'; render(); }
+}
+function suivi(id, e) {
+  const b = D.bons.find(x => x.id === id);
+  agir(() => { b.suivi = e; if (e === 'Récupéré') D.vetements.filter(v => b.pieces.includes(v.id)).forEach(v => { v.statut = 'Propre'; hist(v, 'revenu du pressing'); }); }, 'Suivi du pressing');
+}
+function imprimerBon(b) {
+  const L = D.vetements.filter(v => b.pieces.includes(v.id));
+  impr(`<div style="float:right;width:3cm">${qr(SITE + '#bon-' + b.id)}</div><h2>Demande de pressing : ${esc(b.pressing)}</h2><p>Demandé le ${b.date}<br><b>À rendre pour le ${b.retour}</b></p>
+  <table style="clear:both"><tr><th>Numéro</th><th>Désignation</th><th>Attention</th><th>Lavage</th><th>Retour</th></tr>
+  ${L.map(v => `<tr><td>${num(v)}</td><td>${esc(desig(v))}</td><td><b>${esc(v.attention)}</b></td><td>${v.temperatureMax ? v.temperatureMax + ' °C max' : ''}</td><td></td></tr>`).join('')}</table>
+  <p>Total : ${L.length} pièce(s)</p><p>Remarques : ${esc(b.remarque)}</p>`);
+}
+function etiq(ids) {
+  impr(D.vetements.filter(v => ids ? ids.includes(v.id) : sel.has(v.id)).map(v => `<div class="e">${qr(SITE + '#' + num(v))}<div>${num(v)}</div><div>${esc(v.detail)}</div></div>`).join(''));
+}
+function regler() {
+  C.depot = $('r_depot').value.trim(); C.jeton = $('r_jeton').value.trim();
+  localStorage.depot = C.depot; localStorage.jeton = C.jeton; D = null; vue = 'liste'; demarrer();
+}
+async function demarrer() {
+  if (!C.depot || !C.jeton) { vue = 'reglages'; render(); return; }
+  try { await charger(); route(); } catch (e) { alert(e.message); vue = 'reglages'; render(); }
+}
+addEventListener('hashchange', route);
+document.addEventListener('visibilitychange', () => { if (!document.hidden && D && vue !== 'ajout' && vue !== 'pressing' && vue !== 'reglages') charger().then(route).catch(() => {}); });
+demarrer();
 </script>
 </body>
 </html>
