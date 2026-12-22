@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Ma Garde-Robe</title>
+<style>
+  body{font:17px/1.45 -apple-system,system-ui,sans-serif;max-width:560px;margin:0 auto;padding:24px 18px}
+  h1{font-size:24px;margin:0 0 4px}
+  .num{color:GrayText;font-variant-numeric:tabular-nums;margin:0 0 18px}
+  .carte{border:1px solid #8885;border-radius:14px;padding:14px 16px;margin:12px 0}
+  .carte b{display:block;font-size:13px;font-weight:500;color:GrayText;margin-bottom:3px}
+  .attention{border-color:#d9822b}
+  ul{padding-left:20px}
+  a.bouton{display:block;text-align:center;padding:13px;border:1px solid #8885;border-radius:12px;margin-top:20px;color:inherit;text-decoration:none}
+  small{color:GrayText}
+</style>
+</head>
+<body>
+<div id="contenu"></div>
+<script>
+(function () {
+  var racine = document.getElementById('contenu');
+  function texte(v) { var n = document.createElement('span'); n.textContent = v; return n.innerHTML; }
+  function lire() {
+    var h = location.hash.slice(1);
+    if (!h) return null;
+    h = h.replace(/-/g, '+').replace(/_/g, '/');
+    while (h.length % 4) h += '=';
+    try {
+      var octets = Uint8Array.from(atob(h), function (c) { return c.charCodeAt(0); });
+      return JSON.parse(new TextDecoder().decode(octets));
+    } catch (e) { return null; }
+  }
+  var o = lire();
+  if (!o) { racine.innerHTML = '<h1>Ma Garde-Robe</h1><p>Scanne l’étiquette d’un vêtement ou un bon de pressing.</p>'; return; }
+  var html = '';
+  if (o.b) {
+    html += '<h1>' + texte(o.p || 'Pressing') + '</h1><p class="num">À rendre pour le ' + texte(o.r || '') + '</p>';
+    html += '<div class="carte"><b>Pièces</b><ul>' + (o.l || []).map(function (x) { return '<li>' + texte(x) + '</li>'; }).join('') + '</ul></div>';
+  } else {
+    html += '<h1>' + texte(o.d || '') + '</h1><p class="num">' + texte(o.n || '') + '</p>';
+    if (o.z) html += '<div class="carte"><b>Taille</b>' + texte(o.z) + '</div>';
+    if (o.t) html += '<div class="carte"><b>Lavage</b>' + texte(String(o.t)) + ' °C maximum</div>';
+    if (o.a) html += '<div class="carte attention"><b>Attention</b>' + texte(o.a) + '</div>';
+  }
+  if (o.h) {
+    var lien = 'http://' + o.h + '/' + (o.b ? 'bon/' + encodeURIComponent(o.b) : encodeURIComponent(o.n || ''));
+    html += '<a class="bouton" href="' + lien + '">Modifier ou suivre sur le Mac</a><p><small>Ce bouton ne fonctionne qu’à la maison, sur ton Wi-Fi, avec l’application ouverte sur le Mac.</small></p>';
+  }
+  racine.innerHTML = html;
+})();
+</script>
+</body>
+</html>
