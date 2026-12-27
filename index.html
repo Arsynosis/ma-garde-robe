@@ -29,6 +29,7 @@ table{width:100%;border-collapse:collapse}td,th{border:1px solid #000;padding:6p
 @media print{#app{display:none}#impression{display:block}body{padding:0}}
 </style>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jsQR/1.4.0/jsQR.js"></script>
 </head>
 <body>
 <div id="app">Chargement…</div>
@@ -40,6 +41,7 @@ const today = () => new Date().toLocaleDateString('fr-FR');
 const SITE = location.origin + location.pathname;
 const C = { depot: localStorage.depot || '', jeton: localStorage.jeton || '' };
 let D = null, sha = null, vue = 'liste', cur = null, filtre = 'Tous', q = '';
+let sale = false, PH = 'depart', flux = null, scanTimer = null;
 const sel = new Set();
 
 /* ---------- Données (fichier donnees.json du dépôt privé) ---------- */
@@ -48,13 +50,13 @@ const api = (m, b) => fetch('https://api.github.com/repos/' + C.depot + '/conten
   headers: { Authorization: 'Bearer ' + C.jeton, Accept: 'application/vnd.github+json' } });
 const dec = s => JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(s.replace(/\n/g, '')), c => c.charCodeAt(0))));
 const enc = o => { let s = ''; new TextEncoder().encode(JSON.stringify(o)).forEach(c => s += String.fromCharCode(c)); return btoa(s); };
-const vide = () => ({ marques: [], types: ['Chemise','Pantalon','Polo','Veste','Pull','T-shirt'], couleurs: ['Blanc','Noir','Bleu','Gris','Rouge','Beige'], vetements: [], bons: [], dernier: 0 });
+const vide = () => ({ marques: [], types: ['Chemise','Pantalon','Polo','Veste','Pull','T-shirt'], couleurs: ['Blanc','Noir','Bleu','Gris','Rouge','Beige'], vetements: [], bons: [], dernier: 0, valises: [] });
 
 async function charger() {
   const r = await api('GET');
   if (r.status === 404) { D = vide(); sha = null; await sauver('Création'); return; }
   if (!r.ok) throw new Error('Connexion impossible (erreur ' + r.status + '). Vérifie le dépôt et le jeton.');
-  const j = await r.json(); sha = j.sha; D = dec(j.content);
+  const j = await r.json(); sha = j.sha; D = dec(j.content); D.valises = D.valises || [];
 }
 async function sauver(msg) {
   const r = await api('PUT', { message: msg || 'Mise à jour', content: enc(D), ...(sha ? { sha } : {}) });
@@ -66,7 +68,9 @@ async function agir(fn, msg) {
   try { fn(); await sauver(msg); } catch (e) { alert(e.message); try { await charger(); } catch (_) {} }
   if (vue === 'fiche') cur = D.vetements.find(x => x.id === cur?.id) || null;
   if (vue === 'bon') cur = D.bons.find(x => x.id === cur?.id) || null;
+  if (vue === 'valise') cur = D.valises.find(x => x.id === cur?.id) || null;
   if (!cur && (vue === 'fiche' || vue === 'bon')) vue = 'liste';
+  if (!cur && vue === 'valise') vue = 'valises';
   render();
 }
 
@@ -87,7 +91,7 @@ const basc = id => { sel.has(id) ? sel.delete(id) : sel.add(id); render(); };
 function vListe() {
   const L = D.vetements.filter(v => (filtre === 'Tous' || v.statut === filtre) && (num(v) + ' ' + desig(v)).toLowerCase().includes(q.toLowerCase())).sort((a, b) => b.id - a.id);
   return `<h1>Ma Garde-Robe</h1>
-  <div class="bar"><button onclick="aller('ajout')">Ajouter</button><button onclick="aller('bons')">Bons de pressing</button><button onclick="aller('reglages')">Réglages</button></div>
+  <div class="bar"><button onclick="aller('ajout')">Ajouter</button><button onclick="aller('bons')">Bons de pressing</button><button onclick="aller('valises')">Tournois</button><button onclick="aller('reglages')">Réglages</button></div>
   <div class="bar"><input id="rech" placeholder="Rechercher" value="${esc(q)}" oninput="q=this.value;render(true)"></div>
   <div class="bar">${['Tous','Propre','À laver','Au pressing'].map(f => `<button class="chip ${f === filtre ? 'on' : ''}" onclick="filtre='${f}';render()">${f}</button>`).join('')}</div>
   ${L.map(v => `<div class="row"><input type="checkbox" ${sel.has(v.id) ? 'checked' : ''} onchange="basc(${v.id})"><a href="#${num(v)}"><b>${esc(desig(v))}</b><small>${num(v)} · ${v.statut}</small></a></div>`).join('') || '<p>Aucun vêtement.</p>'}
@@ -138,7 +142,7 @@ const vReglages = () => `<h1>Réglages</h1><div class="carte"><label>Dépôt de 
 function render(garder) {
   const a = $('app');
   if (!D && vue !== 'reglages') { a.innerHTML = 'Chargement…'; return; }
-  a.innerHTML = { liste: vListe, ajout: vAjout, fiche: vFiche, pressing: vPressing, bons: vBons, bon: vBon, reglages: vReglages }[vue]();
+  a.innerHTML = { liste: vListe, ajout: vAjout, fiche: vFiche, pressing: vPressing, bons: vBons, bon: vBon, valises: vValises, valise: vValise, reglages: vReglages }[vue]();
   if (garder && $('rech')) { $('rech').focus(); $('rech').setSelectionRange(1e9, 1e9); }
 }
 function route() {
@@ -208,6 +212,74 @@ function imprimerBon(b) {
 function etiq(ids) {
   impr(D.vetements.filter(v => ids ? ids.includes(v.id) : sel.has(v.id)).map(v => `<div class="e">${qr(SITE + '#' + num(v))}<div>${num(v)}</div><div>${esc(v.detail)}</div></div>`).join(''));
 }
+/* ---------- Tournois : listes départ / retour ---------- */
+const vValises = () => `<button onclick="retour()">← Garde-robe</button><h1>Tournois</h1><div class="carte"><label>Nom du tournoi</label><input id="t_nom"><label>Date de départ</label><input id="t_date" type="date" value="${new Date().toISOString().slice(0, 10)}"><button class="p" onclick="creerV()">Créer la liste</button></div>`
+  + (D.valises.map(t => `<div class="carte" onclick="ouvrirV('${t.id}')"><b>${esc(t.nom)}</b><small>${esc(t.date)} · départ ${t.depart.length}, retour ${t.retour.length}</small></div>`).join('') || '<p>Aucun tournoi.</p>');
+const nomId = id => { const v = D.vetements.find(x => x.id === id); return v ? desig(v) + ' (' + num(v) + ')' : 'vêtement supprimé'; };
+function vValise() {
+  const t = cur, L = t[PH], dep = t.depart, ret = t.retour, manq = dep.filter(id => !ret.includes(id));
+  return `<button onclick="quitterV()">← Tournois</button><h1>${esc(t.nom)}</h1><p class="num">${esc(t.date)}</p>
+  <div class="bar"><button class="chip ${PH === 'depart' ? 'on' : ''}" onclick="PH='depart';render()">Départ (${dep.length})</button><button class="chip ${PH === 'retour' ? 'on' : ''}" onclick="PH='retour';render()">Retour (${ret.length})</button></div>
+  <div class="bar"><button onclick="scanner()">Scanner des QR codes</button></div>
+  <div class="bar"><input id="v_num" placeholder="Numéro (01-02-03-001 ou 001)"><button onclick="ajoutNum()">Ajouter</button></div>
+  ${PH === 'retour' ? `<div class="carte"><b>${ret.filter(id => dep.includes(id)).length} / ${dep.length} revenus</b>${manq.length ? `<p style="color:#d33">Manquants :<br>${manq.map(id => esc(nomId(id))).join('<br>')}</p>` : (dep.length ? '<p>Tout est revenu.</p>' : '')}<button onclick="revenusALaver()">Marquer les vêtements revenus à laver</button></div>` : ''}
+  <h2>Cocher les vêtements (${L.length})</h2>
+  ${D.vetements.slice().sort((a, b) => b.id - a.id).map(v => `<div class="row"><input type="checkbox" ${L.includes(v.id) ? 'checked' : ''} onchange="basV(${v.id})"><span><b>${esc(desig(v))}</b><small>${num(v)}</small></span></div>`).join('')}
+  <button class="p" onclick="enregV()">Enregistrer</button><button class="d" onclick="supprV()">Supprimer ce tournoi</button>`;
+}
+function creerV() {
+  const nm = $('t_nom').value.trim(); if (!nm) { alert('Indique le nom du tournoi.'); return; }
+  const t = { id: crypto.randomUUID().toUpperCase(), nom: nm, date: new Date($('t_date').value).toLocaleDateString('fr-FR'), depart: [], retour: [] };
+  agir(() => D.valises.unshift(t), 'Nouveau tournoi').then(() => ouvrirV(t.id));
+}
+const ouvrirV = id => { cur = D.valises.find(x => x.id === id); if (cur) { PH = 'depart'; vue = 'valise'; render(); } };
+function basV(id) {
+  const L = cur[PH], i = L.indexOf(id); i < 0 ? L.push(id) : L.splice(i, 1); sale = true;
+  const y = scrollY; render(); scrollTo(0, y);
+}
+function ajouterId(id) {
+  const v = D.vetements.find(x => x.id === id); if (!v) return 'Vêtement inconnu';
+  if (cur[PH].includes(id)) return 'Déjà dans la liste : ' + desig(v);
+  cur[PH].push(id); sale = true; return 'Ajouté : ' + desig(v);
+}
+const idDe = txt => { const m = String(txt).split('#').pop().trim().match(/^(?:\d\d-\d\d-\d\d-)?(\d{1,3})$/); return m ? +m[1] : null; };
+function ajoutNum() {
+  const id = idDe($('v_num').value); if (!id) { alert('Numéro non reconnu.'); return; }
+  const m = ajouterId(id); const y = scrollY; render(); scrollTo(0, y); if (m.startsWith('Vêtement')) alert(m);
+}
+function enregV() { sale = false; agir(() => {}, 'Tournoi'); }
+function quitterV() { vue = 'valises'; cur = null; if (sale) { sale = false; agir(() => {}, 'Tournoi'); } else render(); }
+function supprV() {
+  if (!confirm('Supprimer ce tournoi ?')) return;
+  const id = cur.id; sale = false; cur = null; vue = 'valises';
+  agir(() => { D.valises = D.valises.filter(x => x.id !== id); }, 'Tournoi supprimé');
+}
+function revenusALaver() {
+  const t = cur; sale = false;
+  agir(() => t.retour.forEach(id => { const v = D.vetements.find(x => x.id === id); if (v && v.statut !== 'À laver') { v.statut = 'À laver'; hist(v, 'à laver (retour de ' + t.nom + ')'); } }), 'Retour de tournoi');
+}
+async function scanner() {
+  const o = document.createElement('div'); o.id = 'scan';
+  o.style.cssText = 'position:fixed;inset:0;background:#000;z-index:9;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#fff;padding:12px';
+  o.innerHTML = '<video id="cam" playsinline muted style="width:100%;max-height:65vh"></video><p id="scanmsg">Présente un QR code</p><button onclick="finScan()">Terminer</button>';
+  document.body.append(o);
+  try { flux = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } }); }
+  catch (e) { finScan(); alert('Caméra inaccessible. Autorise-la pour ce site dans Safari.'); return; }
+  const v = $('cam'); v.srcObject = flux; await v.play();
+  const c = document.createElement('canvas'), x = c.getContext('2d', { willReadFrequently: true });
+  scanTimer = setInterval(() => {
+    if (!v.videoWidth) return;
+    c.width = v.videoWidth; c.height = v.videoHeight; x.drawImage(v, 0, 0);
+    const r = jsQR(x.getImageData(0, 0, c.width, c.height).data, c.width, c.height);
+    const id = r && idDe(r.data);
+    if (id) { const m = ajouterId(id); $('scanmsg').textContent = m; if (m.startsWith('Ajouté')) navigator.vibrate?.(60); }
+  }, 300);
+}
+function finScan() {
+  clearInterval(scanTimer); flux?.getTracks().forEach(t => t.stop()); flux = null; $('scan')?.remove();
+  if (sale) { sale = false; agir(() => {}, 'Tournoi'); } else render();
+}
+
 function regler() {
   C.depot = $('r_depot').value.trim(); C.jeton = $('r_jeton').value.trim();
   localStorage.depot = C.depot; localStorage.jeton = C.jeton; D = null; vue = 'liste'; demarrer();
@@ -217,7 +289,7 @@ async function demarrer() {
   try { await charger(); route(); } catch (e) { alert(e.message); vue = 'reglages'; render(); }
 }
 addEventListener('hashchange', route);
-document.addEventListener('visibilitychange', () => { if (!document.hidden && D && vue !== 'ajout' && vue !== 'pressing' && vue !== 'reglages') charger().then(route).catch(() => {}); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && D && !sale && vue !== 'valise' && vue !== 'ajout' && vue !== 'pressing' && vue !== 'reglages') charger().then(route).catch(() => {}); });
 demarrer();
 </script>
 </body>
