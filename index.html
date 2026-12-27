@@ -5,31 +5,41 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
 <title>Ma Garde-Robe</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:light dark;font-family:-apple-system,system-ui,sans-serif}
-body{max-width:640px;margin:0 auto;padding:18px 16px 90px;font-size:17px;line-height:1.4}
-h1{font-size:24px;margin:14px 0 2px}h2{font-size:18px;margin-top:24px}
-.num,small{color:GrayText}small{display:block;font-size:13px}
+:root{color-scheme:light dark;--bg:#F6F3EE;--fg:#1D1B19;--mut:#6B665F;--card:#fff;--line:#D9D3C9;--acc:#2F5D50;--accfg:#fff;--tpb:#DCEBE4;--tpf:#1F5A47;--tlb:#F6E3C2;--tlf:#7A4A00;--txb:#DDE8F6;--txf:#1D4F91}
+@media (prefers-color-scheme:dark){:root{--bg:#171614;--fg:#F1EDE6;--mut:#A8A196;--card:#23211E;--line:#3A3631;--acc:#5FA38C;--accfg:#10201A;--tpb:#1E3A31;--tpf:#9AD3BF;--tlb:#3F3115;--tlf:#F0CC8A;--txb:#1C2E47;--txf:#A9C6F0}}
+body{font:16px/1.4 Inter,-apple-system,system-ui,sans-serif;background:var(--bg);color:var(--fg);max-width:640px;margin:0 auto;padding:20px 16px 150px}
+h1{font-size:28px;font-weight:700;letter-spacing:-.5px;margin:14px 0 2px}h2{font-size:18px;margin:26px 0 6px}
+.num,small{color:var(--mut)}small{display:block;font-size:13px}
+.num{margin:2px 0 8px;display:flex;gap:10px;align-items:center;font-size:14px}
 button,select,input,textarea{font:inherit;color:inherit;box-sizing:border-box}
-input,select,textarea{width:100%;padding:11px;border:1px solid #8886;border-radius:9px;background:Canvas}
-textarea{min-height:80px}
-button{padding:10px 14px;border:1px solid #8886;border-radius:10px;background:transparent;margin:6px 6px 0 0}
-button.p{background:#0a74da;border-color:#0a74da;color:#fff;font-weight:600;width:100%;margin-top:16px}
-button.d{color:#d33}
+input,select,textarea{width:100%;min-height:46px;padding:11px 14px;border:1px solid var(--line);border-radius:12px;background:var(--card)}
+textarea{min-height:84px}
+button{min-height:44px;padding:0 16px;border:1px solid var(--line);border-radius:12px;background:var(--card);font-size:15px;font-weight:600;margin:6px 6px 0 0;cursor:pointer}
+button.p,button.pb{background:var(--acc);border-color:var(--acc);color:var(--accfg)}
+button.p{width:100%;min-height:52px;border-radius:16px;font-size:16px;margin-top:18px}
+button.d{color:#C0392B}
 .bar{display:flex;flex-wrap:wrap}.bar input{flex:1;margin-top:6px}
-.carte{border:1px solid #8885;border-radius:14px;padding:6px 14px 14px;margin:14px 0}
-label{display:block;font-size:13px;color:GrayText;margin:12px 0 4px}
-.row{display:flex;gap:10px;align-items:center;padding:11px 0;border-bottom:1px solid #8883}
-.row a{flex:1;color:inherit;text-decoration:none}.row input{width:auto}
-.chip.on{background:#8883}
-.barre{position:fixed;left:0;right:0;bottom:0;background:Canvas;border-top:1px solid #8886;padding:8px 12px;text-align:center}
+.carte{background:var(--card);border-radius:18px;padding:6px 16px 16px;margin:14px 0}
+label{display:block;font-size:13px;color:var(--mut);margin:12px 0 4px}
+.row{display:flex;gap:12px;align-items:center;padding:13px 16px;background:var(--card);border-radius:16px;margin:8px 0}
+.carte .row{background:none;border-radius:0;padding:10px 0;margin:0;border-bottom:1px solid var(--line)}
+.row a{flex:1;color:inherit;text-decoration:none}.row b{font-weight:600}.row input{width:22px;min-height:22px;accent-color:var(--acc)}
+.pill{min-height:38px;border-radius:99px;background:transparent;margin:10px 8px 0 0}
+.pill.on{background:var(--acc);border-color:var(--acc);color:var(--accfg)}
+.tag{font-size:12px;font-weight:600;padding:4px 10px;border-radius:99px;white-space:nowrap}
+.tp{background:var(--tpb);color:var(--tpf)}.tl{background:var(--tlb);color:var(--tlf)}.tx{background:var(--txb);color:var(--txf)}
+.nav,.barre{position:fixed;left:0;right:0;background:var(--bg);display:flex;gap:8px;padding:10px 14px calc(10px + env(safe-area-inset-bottom))}
+.nav{bottom:0;justify-content:center}.nav button{flex:1;margin:0;min-height:50px;border-radius:16px}.nav .pb{flex:2}
+.barre{bottom:74px;flex-wrap:wrap;justify-content:center;align-items:center;border-top:1px solid var(--line)}.barre button{margin:0}
 #impression{display:none;color:#000;background:#fff}
 .e{display:inline-block;width:3.2cm;margin:6px;text-align:center;font-size:10px;break-inside:avoid}.e svg{width:2.6cm;height:auto}
 table{width:100%;border-collapse:collapse}td,th{border:1px solid #000;padding:6px;font-size:13px}
-@media print{#app{display:none}#impression{display:block}body{padding:0}}
+@media print{#app{display:none}#impression{display:block}body{padding:0;background:#fff}}
 </style>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jsQR/1.4.0/jsQR.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
 </head>
 <body>
 <div id="app">Chargement…</div>
@@ -78,6 +88,7 @@ async function agir(fn, msg) {
 const nom = (l, n) => l[n - 1] || '?';
 const num = v => [v.marque, v.type, v.couleur].map(x => String(x).padStart(2, '0')).join('-') + '-' + String(v.id).padStart(3, '0');
 const desig = v => [nom(D.types, v.type), nom(D.marques, v.marque), nom(D.couleurs, v.couleur), v.detail || ''].filter(Boolean).join(' ');
+const etat = s => `<span class="tag ${s === 'Propre' ? 'tp' : s === 'À laver' ? 'tl' : 'tx'}">${esc(s)}</span>`;
 const hist = (v, t) => v.historique.push(today() + ' : ' + t);
 const qr = t => { const c = qrcode(0, 'M'); c.addData(t); c.make(); return c.createSvgTag({ cellSize: 4, margin: 0, scalable: true }); };
 const impr = h => { $('impression').innerHTML = h; setTimeout(() => window.print(), 150); };
@@ -90,16 +101,16 @@ const basc = id => { sel.has(id) ? sel.delete(id) : sel.add(id); render(); };
 /* ---------- Vues ---------- */
 function vListe() {
   const L = D.vetements.filter(v => (filtre === 'Tous' || v.statut === filtre) && (num(v) + ' ' + desig(v)).toLowerCase().includes(q.toLowerCase())).sort((a, b) => b.id - a.id);
-  return `<h1>Ma Garde-Robe</h1>
-  <div class="bar"><button onclick="aller('ajout')">Ajouter</button><button onclick="aller('bons')">Bons de pressing</button><button onclick="aller('valises')">Tournois</button><button onclick="aller('reglages')">Réglages</button></div>
+  return `<h1>Ma Garde-Robe</h1><p class="num">${D.vetements.length} vêtement(s)</p>
   <div class="bar"><input id="rech" placeholder="Rechercher" value="${esc(q)}" oninput="q=this.value;render(true)"></div>
-  <div class="bar">${['Tous','Propre','À laver','Au pressing'].map(f => `<button class="chip ${f === filtre ? 'on' : ''}" onclick="filtre='${f}';render()">${f}</button>`).join('')}</div>
-  ${L.map(v => `<div class="row"><input type="checkbox" ${sel.has(v.id) ? 'checked' : ''} onchange="basc(${v.id})"><a href="#${num(v)}"><b>${esc(desig(v))}</b><small>${num(v)} · ${v.statut}</small></a></div>`).join('') || '<p>Aucun vêtement.</p>'}
-  ${sel.size ? `<div class="barre">${sel.size} sélectionné(s)<br><button onclick="aller('pressing')">Pressing</button><button onclick="etiq()">Étiquettes</button><button onclick="lot('À laver')">À laver</button><button onclick="lot('Propre')">Propre</button></div>` : ''}`;
+  <div class="bar">${['Tous','Propre','À laver','Au pressing'].map(f => `<button class="pill ${f === filtre ? 'on' : ''}" onclick="filtre='${f}';render()">${f}</button>`).join('')}</div>
+  ${L.map(v => `<div class="row"><input type="checkbox" ${sel.has(v.id) ? 'checked' : ''} onchange="basc(${v.id})"><a href="#${num(v)}"><b>${esc(desig(v))}</b><small>${num(v)}</small></a>${etat(v.statut)}</div>`).join('') || '<p>Aucun vêtement.</p>'}
+  ${sel.size ? `<div class="barre">${sel.size} sélectionné(s)<br><button onclick="aller('pressing')">Pressing</button><button onclick="etiq()">Étiquettes</button><button onclick="lot('À laver')">À laver</button><button onclick="lot('Propre')">Propre</button></div>` : ''}
+  <div class="nav"><button class="pb" onclick="aller('ajout')">Ajouter</button><button onclick="aller('valises')">Tournois</button><button onclick="aller('bons')">Bons</button><button onclick="aller('reglages')">Réglages</button></div>`;
 }
 function vFiche() {
   const v = cur;
-  return `<button onclick="retour()">← Garde-robe</button><h1>${esc(desig(v))}</h1><p class="num">${num(v)} · ${v.statut}</p>
+  return `<button onclick="retour()">← Garde-robe</button><h1>${esc(desig(v))}</h1><p class="num">${num(v)} ${etat(v.statut)}</p>
   <div class="carte">
   <label>Marque</label><select id="f_marque">${opt(D.marques, v.marque)}</select>
   <label>Type</label><select id="f_type">${opt(D.types, v.type)}</select>
@@ -219,7 +230,7 @@ const nomId = id => { const v = D.vetements.find(x => x.id === id); return v ? d
 function vValise() {
   const t = cur, L = t[PH], dep = t.depart, ret = t.retour, manq = dep.filter(id => !ret.includes(id));
   return `<button onclick="quitterV()">← Tournois</button><h1>${esc(t.nom)}</h1><p class="num">${esc(t.date)}</p>
-  <div class="bar"><button class="chip ${PH === 'depart' ? 'on' : ''}" onclick="PH='depart';render()">Départ (${dep.length})</button><button class="chip ${PH === 'retour' ? 'on' : ''}" onclick="PH='retour';render()">Retour (${ret.length})</button></div>
+  <div class="bar"><button class="pill ${PH === 'depart' ? 'on' : ''}" onclick="PH='depart';render()">Départ (${dep.length})</button><button class="pill ${PH === 'retour' ? 'on' : ''}" onclick="PH='retour';render()">Retour (${ret.length})</button></div>
   <div class="bar"><button onclick="scanner()">Scanner des QR codes</button></div>
   <div class="bar"><input id="v_num" placeholder="Numéro (01-02-03-001 ou 001)"><button onclick="ajoutNum()">Ajouter</button></div>
   ${PH === 'retour' ? `<div class="carte"><b>${ret.filter(id => dep.includes(id)).length} / ${dep.length} revenus</b>${manq.length ? `<p style="color:#d33">Manquants :<br>${manq.map(id => esc(nomId(id))).join('<br>')}</p>` : (dep.length ? '<p>Tout est revenu.</p>' : '')}<button onclick="revenusALaver()">Marquer les vêtements revenus à laver</button></div>` : ''}
@@ -263,8 +274,9 @@ async function scanner() {
   o.style.cssText = 'position:fixed;inset:0;background:#000;z-index:9;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#fff;padding:12px';
   o.innerHTML = '<video id="cam" playsinline muted style="width:100%;max-height:65vh"></video><p id="scanmsg">Présente un QR code</p><button onclick="finScan()">Terminer</button>';
   document.body.append(o);
-  try { flux = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } }); }
+  try { flux = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 720 } } }); }
   catch (e) { finScan(); alert('Caméra inaccessible. Autorise-la pour ce site dans Safari.'); return; }
+  if (typeof jsQR === 'undefined') { $('scanmsg').textContent = 'Lecteur non chargé : vérifie la connexion puis recharge la page.'; return; }
   const v = $('cam'); v.srcObject = flux; await v.play();
   const c = document.createElement('canvas'), x = c.getContext('2d', { willReadFrequently: true });
   scanTimer = setInterval(() => {
